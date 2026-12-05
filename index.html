@@ -12,7 +12,8 @@ main{margin:0 auto;width:100%;min-width:0;padding:30px clamp(16px,3vw,46px)}
 #tabs button{padding:8px 12px;border-radius:6px;font-size:15px}
 #tabs button.on{background:#e5f1ff;color:#175792;border:0}
 @media(max-width:840px){.workspace{display:block}aside{padding:8px 3%;border-right:0;border-bottom:1px solid #d2e1ef}#modules{display:flex;flex-wrap:wrap;gap:4px}#modules button{padding:8px;font-size:14px;gap:4px}.module-icon{display:none}#modules button[aria-pressed=true]{box-shadow:inset 0 -2px #347ec4}main{padding-top:20px}}
-</style><header><b>禾序 ERP</b><small>单公司账套　／　本机试用</small></header><div class="workspace"><aside><nav id="modules" aria-label="一级模块"></nav></aside><main><h1>经营工作台</h1><div class="cards" id="metrics"></div><section><nav id="tabs" aria-label="模块功能"></nav><div class="heading"><h2 id="title"></h2><button class="primary" id="add">＋ 新建单据</button></div><p id="postingNotice" role="alert" hidden style="background:#fff3dc;color:#674313;padding:12px 16px;border-radius:6px"></p><div class="scroll" id="list"></div></section><footer>本浏览器保存 · 示例账套　｜　人民币 CNY　｜　移动加权平均</footer></main></div><dialog id="modal"><form id="form"><h2>新建业务单据</h2><label>业务类型<select name="type"><option>采购入库</option><option>销售出库</option><option>仓间调拨</option></select></label><label>商品<select name="item" required></select></label><datalist id="items"></datalist><label>仓库 / 库位<input name="wh" list="whs" required maxlength="60"></label><datalist id="whs"></datalist><label id="whoLabel"><span>往来单位</span><select name="who" required></select></label><label>数量（件）<input name="qty" type="number" min="1" max="1000000" step="1" required></label><label id="priceLabel">单价（元）<input name="price" type="number" step=".01" min=".01" max="1000000" required></label><div class="row"><button type="button" onclick="modal.close()">取消</button><button class="primary">保存待审核</button></div></form></dialog><script>
+.itemChoice{display:flex;gap:8px}.itemChoice select{flex:1;min-width:0}
+</style><header><b>禾序 ERP</b><small>单公司账套　／　本机试用</small></header><div class="workspace"><aside><nav id="modules" aria-label="一级模块"></nav></aside><main><h1>经营工作台</h1><div class="cards" id="metrics"></div><section><nav id="tabs" aria-label="模块功能"></nav><div class="heading"><h2 id="title"></h2><button class="primary" id="add">＋ 新建单据</button></div><p id="postingNotice" role="alert" hidden style="background:#fff3dc;color:#674313;padding:12px 16px;border-radius:6px"></p><div class="scroll" id="list"></div></section><footer>本浏览器保存 · 示例账套　｜　人民币 CNY　｜　移动加权平均</footer></main></div><dialog id="modal"><form id="form"><h2>新建业务单据</h2><label>业务类型<select name="type"><option>采购入库</option><option>销售出库</option><option>仓间调拨</option></select></label><label for="entryItem">商品</label><div class="itemChoice"><select id="entryItem" name="item" required></select><button id="createItem" type="button" hidden>＋ 新建商品</button></div><datalist id="items"></datalist><label>仓库 / 库位<input name="wh" list="whs" required maxlength="60"></label><datalist id="whs"></datalist><label id="whoLabel"><span>往来单位</span><select name="who" required></select></label><label>数量（件）<input name="qty" type="number" min="1" max="1000000" step="1" required></label><label id="priceLabel">单价（元）<input name="price" type="number" step=".01" min=".01" max="1000000" required></label><div class="row"><button type="button" onclick="modal.close()">取消</button><button class="primary">保存待审核</button></div></form></dialog><script>
 const RET='销售退货入库', SO='销售订单', PO='采购订单';
 const BUY='采购入库',SELL='销售出库',MOVE='仓间调拨',key='hexu-erp-v1',tabs=['业务单据','库存台账','应收应付','收付款单','销售订单','采购订单','商品档案','往来单位','银行流水','银行账户'];let page=0;
 const money=c=>(c/100).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2}),esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),stamp=()=>new Date().toLocaleDateString('sv-SE');
@@ -137,11 +138,33 @@ function returnDoc(id){
 }
 function toggleMaster(i){let r=state[page===6?'goods':'partners'][i];r.active=!r.active;commit()}
 const editor=document.createElement('dialog');document.body.append(editor);
-function master(i){let group=page===6?'goods':'partners',r=state[group][i];editor.innerHTML='<form><h2>'+(!r?'新增':'修改')+tabs[page]+'</h2><label>名称<input required maxlength="60" name="title"></label>'+(page===7?'<label>业务身份<select name="role"><option>供应商</option><option>客户</option><option>客户及供应商</option></select></label>':'')+'<button type="button" onclick="editor.close()">取消</button> <button class="primary">保存</button></form>';let f=editor.firstChild;f.elements.title.value=r?.name||'';if(page===7)f.elements.role.value=r?.role||'供应商';f.onsubmit=e=>{e.preventDefault();let name=f.elements.title.value.trim();if(!name||state[group].some(v=>v!==r&&v.name===name))return alert('请填写唯一名称');let row=r||{id:crypto.randomUUID(),active:true};row.name=name;if(page===7)row.role=f.elements.role.value;if(!r)state[group].push(row);editor.close();commit()};editor.showModal()}
+function master(i,group=page===6?'goods':'partners',onSaved){
+ const r=state[group][i],partner=group==='partners';
+ const fields=field('名称',input('title',r?.name,'required maxlength="60"'))+
+  (partner?field('业务身份','<select name="role"><option>供应商</option><option>客户</option><option>客户及供应商</option></select>'):'');
+ const f=dialogForm((r?'修改':'新增')+(partner?'往来单位':'商品档案'),fields,fd=>{
+  const name=fd.get('title').trim();
+  if(!name)throw Error('请输入名称');
+  if(state[group].some(v=>v!==r&&v.name===name))throw Error('该名称已存在，请从档案中选择');
+  const row=r||{id:crypto.randomUUID(),active:true};
+  row.name=name;
+  if(partner)row.role=fd.get('role');
+  if(!r)state[group].push(row);
+  if(onSaved)onSaved(row);
+ });
+ if(partner)f.elements.role.value=r?.role||'供应商';
+ f.querySelector('.primary').textContent='保存';
+ f.elements.title.focus();
+}
+document.getElementById('createItem').onclick=()=>master(-1,'goods',row=>{
+ form.item.innerHTML=options(state.goods.filter(g=>g.active));
+ form.item.value=row.id;
+});
+
 let parentOrder=null;
 function options(records){return records.map(r=>'<option value="'+esc(r.id)+'">'+esc(r.name)+'</option>').join('')}
 function partyField(){let m=form.type.value===MOVE,field=form.elements.who,el=document.createElement(m?'input':'select');el.name='who';el.required=true;if(m){el.setAttribute('list','whs');el.maxLength=60}else{let role=[PO,BUY].includes(form.type.value)?'供应商':'客户';el.innerHTML=options(state.partners.filter(r=>r.active&&r.role.includes(role)))}field.replaceWith(el);whoLabel.firstElementChild.textContent=m?'调入仓库 / 库位':'往来单位';priceLabel.style.display=m?'none':'';form.price.disabled=m}
-function entry(type,parent=null){parentOrder=parent;form.reset();form.querySelector(".primary").textContent=[SO,PO].includes(type)?"保存订单":"保存待审核";let types=[SO,PO].includes(type)?[type]:[BUY,SELL,MOVE];form.type.innerHTML=types.map(t=>'<option>'+t+'</option>').join('');form.item.innerHTML=options(state.goods.filter(r=>r.active||parent?.item===r.id));form.item.disabled=!!parent;form.wh.readOnly=!!parent;form.qty.max=parent?shortage(parent):1000000;form.querySelector('h2').textContent=parent?'从 '+orderNo(parent)+' 下推采购订单':types.length===1?'新建'+type:'新建业务单据';partyField();if(parent){form.item.value=parent.item;form.wh.value=parent.wh;form.qty.value=shortage(parent)}modal.showModal()}
+function entry(type,parent=null){parentOrder=parent;document.getElementById('createItem').hidden=!!parent||![SO,PO].includes(type);form.reset();form.querySelector(".primary").textContent=[SO,PO].includes(type)?"保存订单":"保存待审核";let types=[SO,PO].includes(type)?[type]:[BUY,SELL,MOVE];form.type.innerHTML=types.map(t=>'<option>'+t+'</option>').join('');form.item.innerHTML=options(state.goods.filter(r=>r.active||parent?.item===r.id));form.item.disabled=!!parent;form.wh.readOnly=!!parent;form.qty.max=parent?shortage(parent):1000000;form.querySelector('h2').textContent=parent?'从 '+orderNo(parent)+' 下推采购订单':types.length===1?'新建'+type:'新建业务单据';partyField();if(parent){form.item.value=parent.item;form.wh.value=parent.wh;form.qty.value=shortage(parent)}modal.showModal()}
 function purchase(id){entry(PO,state.orders.find(o=>o.id===id))}
 form.type.onchange=partyField;add.onclick=()=>page===9?editAccount(-1):page===3||page===8?financeForm(page===8):page>=6?master(-1):entry(tabs[page]);
 form.onsubmit=e=>{e.preventDefault();let type=form.type.value,d={type,item:form.item.value,wh:form.wh.value.trim(),who:form.elements.who.value.trim(),qty:Number(form.qty.value),price:Math.round(Number(form.price.value)*100)};if(!d.wh||!d.who||!d.item)return alert('请先配置商品、往来单位和库位');if(type===MOVE&&d.wh===d.who)return alert('请选择不同的调入库位');if(parentOrder&&d.qty>shortage(parentOrder))return alert('缺货数量已变化，请重新下推');if([SO,PO].includes(type)){state.orders.push({...d,id:state.orders.length+1,parent:parentOrder?.id,date:stamp()});page=type===SO?4:5;commit()}else newDoc(d);modal.close()};
