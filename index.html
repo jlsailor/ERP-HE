@@ -13,6 +13,7 @@ main{margin:0 auto;width:100%;min-width:0;padding:30px clamp(16px,3vw,46px)}
 #tabs button.on{background:#e5f1ff;color:#175792;border:0}
 @media(max-width:840px){.workspace{display:block}aside{padding:8px 3%;border-right:0;border-bottom:1px solid #d2e1ef}#modules{display:flex;flex-wrap:wrap;gap:4px}#modules button{padding:8px;font-size:14px;gap:4px}.module-icon{display:none}#modules button[aria-pressed=true]{box-shadow:inset 0 -2px #347ec4}main{padding-top:20px}}
 .itemChoice{display:flex;gap:8px}.itemChoice select{flex:1;min-width:0}
+.comboBox{position:relative}.accountPicker label{margin-bottom:5px}.comboBox input[role=combobox]{width:100%;padding-right:32px}.comboBox:after{content:'⌄';position:absolute;right:12px;top:8px;pointer-events:none}.comboBox [role=listbox]{position:absolute;z-index:2;top:100%;left:0;right:0;max-height:175px;overflow:auto;background:white;border:1px solid #b9cee1;border-radius:6px;box-shadow:0 4px 14px #19365422}.comboBox [role=listbox]>div{padding:9px 12px}.comboBox [role=option]{cursor:pointer}.comboBox [role=option]:hover,.comboBox [aria-selected=true]{background:#e3f1ff}
 </style><header><b>禾序 ERP</b><small>单公司账套　／　本机试用</small></header><div class="workspace"><aside><nav id="modules" aria-label="一级模块"></nav></aside><main><h1>经营工作台</h1><div class="cards" id="metrics"></div><section><nav id="tabs" aria-label="模块功能"></nav><div class="heading"><h2 id="title"></h2><button class="primary" id="add">＋ 新建单据</button></div><p id="postingNotice" role="alert" hidden style="background:#fff3dc;color:#674313;padding:12px 16px;border-radius:6px"></p><div class="scroll" id="list"></div></section><footer>本浏览器保存 · 示例账套　｜　人民币 CNY　｜　移动加权平均</footer></main></div><dialog id="modal"><form id="form"><h2>新建业务单据</h2><label>业务类型<select name="type"><option>采购入库</option><option>销售出库</option><option>仓间调拨</option></select></label><label for="entryItem">商品</label><div class="itemChoice"><select id="entryItem" name="item" required></select><button id="createItem" type="button" hidden>＋ 新建商品</button></div><datalist id="items"></datalist><label>仓库 / 库位<input name="wh" list="whs" required maxlength="60"></label><datalist id="whs"></datalist><label id="whoLabel"><span>往来单位</span><select name="who" required></select></label><label>数量（件）<input name="qty" type="number" min="1" max="1000000" step="1" required></label><label id="priceLabel">单价（元）<input name="price" type="number" step=".01" min=".01" max="1000000" required></label><div class="row"><button type="button" onclick="modal.close()">取消</button><button class="primary">保存待审核</button></div></form></dialog><script>
 const RET='销售退货入库', SO='销售订单', PO='采购订单';
 const BUY='采购入库',SELL='销售出库',MOVE='仓间调拨',key='hexu-erp-v1',tabs=['业务单据','库存台账','应收应付','收付款单','销售订单','采购订单','商品档案','往来单位','银行流水','银行账户'];let page=0;
@@ -199,7 +200,7 @@ function dialogForm(title,html,save){
   target.addEventListener('close',()=>target.remove(),{once:true});
  }
  target.innerHTML='<form><h2>'+title+'</h2>'+html+'<p role="alert" class="formError"></p><div class="row"><button type="button" onclick="this.form.parentElement.close()">关闭</button>'+(save?'<button class="primary">确认</button>':'')+'</div></form>';
- const f=target.firstChild;f.onsubmit=e=>{e.preventDefault();try{save(new FormData(f));target.close();commit()}catch(err){f.querySelector('.formError').textContent=err.message}};target.showModal();return f;
+ const f=target.firstChild;f.onsubmit=e=>{e.preventDefault();try{save(new FormData(f));target.close();commit()}catch(err){f.querySelector('.formError').textContent=err.message}};if(f.querySelector('.accountPicker'))bindAccountPicker(f);target.showModal();return f;
 }
 function field(labelText,control){return '<label>'+labelText+control+'</label>'}
 function input(name,value='',attrs='required maxlength="100"'){return '<input name="'+name+'" value="'+esc(value)+'" '+attrs+'>'}
@@ -280,12 +281,36 @@ function editAccount(i){
   if(a)Object.assign(a,changes);else state.accounts.push({...changes,id:crypto.randomUUID(),active:true});
  });
 }
-function accountOptions(term){
- const query=normalizeAccount(term);
- return '<option value="">请选择账户</option>'+state.accounts.filter(a=>a.active&&identifiers(a).some(k=>k.includes(query))).map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name)+(a.number?' · 尾号 '+esc(a.number.slice(-4)):'')+'</option>').join('');
-}
 function accountPicker(){
- return field('搜索银行账户','<input type="search" placeholder="输入名称、账号或别名" oninput="this.form.elements.account.innerHTML=accountOptions(this.value)">')+field('银行账户','<select name="account" required>'+accountOptions('')+'</select>')+(state.accounts.some(a=>a.active)?'':'<p>请先到「银行账户」新增或启用账户。</p>');
+ return '<div class="accountPicker"><label for="accountQuery">银行账户</label><div class="comboBox"><input id="accountQuery" role="combobox" aria-autocomplete="list" aria-controls="accountList" aria-expanded="false" autocomplete="off" required placeholder="选择账户，或输入名称、账号、别名"><input type="hidden" name="account"><div id="accountList" role="listbox" aria-label="银行账户" hidden></div></div></div>'+(state.accounts.some(a=>a.active)?'':'<p>请先到「银行账户」新增或启用账户。</p>');
+}
+function bindAccountPicker(f){
+ const query=f.querySelector('#accountQuery'),list=f.querySelector('#accountList'),account=f.elements.account;
+ let matches=[],cursor=-1;
+ function close(){list.hidden=true;query.setAttribute('aria-expanded','false');query.removeAttribute('aria-activedescendant')}
+ function open(){
+  const term=account.value?'':normalizeAccount(query.value);
+  matches=state.accounts.filter(a=>a.active&&identifiers(a).some(k=>k.includes(term)));
+  cursor=-1;query.removeAttribute('aria-activedescendant');
+  list.innerHTML=matches.length?matches.map((a,i)=>'<div role="option" id="bankOption'+i+'" data-index="'+i+'">'+esc(a.name)+(a.number?' · 尾号 '+esc(a.number.slice(-4)):'')+'</div>').join(''):'<div>没有匹配的账户</div>';
+  list.hidden=false;query.setAttribute('aria-expanded','true');
+ }
+ function choose(i){const a=matches[i];account.value=a.id;query.value=a.name;query.setCustomValidity('');close()}
+ query.onfocus=query.onclick=open;
+ query.oninput=()=>{account.value='';query.setCustomValidity('请选择列表中的银行账户');open()};
+ query.onblur=close;
+ list.onmousedown=e=>e.preventDefault();
+ list.onclick=e=>{const option=e.target.closest('[role=option]');if(option)choose(Number(option.dataset.index))};
+ query.onkeydown=e=>{
+  if(e.isComposing)return;
+  if(e.key==='Escape'&&!list.hidden){e.preventDefault();e.stopPropagation();close();return}
+  if(e.key==='Enter'&&!list.hidden){e.preventDefault();if(cursor>=0||matches.length===1)choose(Math.max(0,cursor));return}
+  if(!['ArrowDown','ArrowUp'].includes(e.key))return;
+  e.preventDefault();if(list.hidden)open();if(!matches.length)return;
+  cursor=Math.max(0,Math.min(matches.length-1,cursor+(e.key==='ArrowDown'?1:-1)));
+  [...list.children].forEach((el,i)=>el.setAttribute('aria-selected',String(i===cursor)));
+  query.setAttribute('aria-activedescendant',list.children[cursor].id);list.children[cursor].scrollIntoView({block:'nearest'});
+ };
 }
 migrate();render()
 </script></html>
