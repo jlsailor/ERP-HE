@@ -46,7 +46,16 @@ function remaining(o){return o.qty-linked(o).reduce((s,d)=>s+d.qty,0)}
 function available(o){let wh=JSON.stringify([o.item,o.wh]),stock=inventory().stock.get(wh)||0;return Math.max(0,stock-state.docs.filter(d=>!d.seq&&[SELL,MOVE].includes(d.type)&&d.item===o.item&&d.wh===o.wh).reduce((s,d)=>s+d.qty,0))}
 function shortage(o){let incoming=state.orders.filter(p=>p.parent===o.id).reduce((s,p)=>s+p.qty-linked(p).filter(d=>d.seq).reduce((n,d)=>n+d.qty,0),0);return Math.max(0,remaining(o)-available(o)-incoming)}
 function remainingReturn(d){return d.qty-state.docs.filter(v=>v.source===d.id).reduce((s,v)=>s+v.qty,0)}
-function quantity(max){let value=prompt('本次数量（最多 '+max+' 件）',max);if(value===null)return 0;let n=Number(value);if(!Number.isInteger(n)||n<1||n>max){alert('数量超出可下推范围');return 0}return n}
+function quantityDialog(title,source,item,wh,limit,save){
+ const max=limit();
+ const f=dialogForm(title,'<p>'+esc(source)+' · '+esc(label('goods',item))+' · '+esc(wh)+'</p>'+
+  field('本次数量（最多 '+max+' 件）',input('qty',max,'type="number" min="1" step="1" max="'+max+'" required')),fd=>{
+   const qty=Number(fd.get('qty'));
+   if(!Number.isInteger(qty)||qty<1||qty>limit())throw Error('数量超过剩余额度，请重新选择');
+   save(qty);
+  });
+ f.querySelector('.primary').textContent='生成待审核单';
+}
 function lastDocumentId(){return state.docs.reduce((max,d)=>Math.max(max,d.id),state.lastDocumentId||0)}
 function draftById(id){
  const d=state.docs.find(row=>row.id===id);
@@ -86,8 +95,16 @@ function editDraft(id){
  f.querySelector('.primary').textContent='保存修改';
 }
 function newDoc(data){state.lastDocumentId=lastDocumentId()+1;state.docs.push({...data,id:state.lastDocumentId,date:stamp(),cost:null,seq:null});page=0;commit()}
-function fulfill(id){let o=state.orders.find(v=>v.id===id),qty=quantity(Math.min(remaining(o),o.type===SO?available(o):Infinity));if(qty)newDoc({type:o.type===SO?SELL:BUY,order:id,item:o.item,wh:o.wh,who:o.who,price:o.price,qty})}
-function returnDoc(id){let d=state.docs.find(v=>v.id===id),qty=quantity(remainingReturn(d));if(qty)newDoc({type:RET,source:id,item:d.item,wh:d.wh,who:d.who,price:d.price,qty})}
+function fulfill(id){
+ const o=state.orders.find(v=>v.id===id),type=o.type===SO?SELL:BUY;
+ quantityDialog(type,orderNo(o),o.item,o.wh,()=>Math.min(remaining(o),o.type===SO?available(o):Infinity),
+  qty=>newDoc({type,order:id,item:o.item,wh:o.wh,who:o.who,price:o.price,qty}));
+}
+function returnDoc(id){
+ const d=state.docs.find(v=>v.id===id);
+ quantityDialog('销售退货入库',no(d),d.item,d.wh,()=>remainingReturn(d),
+  qty=>newDoc({type:RET,source:id,item:d.item,wh:d.wh,who:d.who,price:d.price,qty}));
+}
 function toggleMaster(i){let r=state[page===6?'goods':'partners'][i];r.active=!r.active;commit()}
 const editor=document.createElement('dialog');document.body.append(editor);
 function master(i){let group=page===6?'goods':'partners',r=state[group][i];editor.innerHTML='<form><h2>'+(!r?'新增':'修改')+tabs[page]+'</h2><label>名称<input required maxlength="60" name="title"></label>'+(page===7?'<label>业务身份<select name="role"><option>供应商</option><option>客户</option><option>客户及供应商</option></select></label>':'')+'<button type="button" onclick="editor.close()">取消</button> <button class="primary">保存</button></form>';let f=editor.firstChild;f.elements.title.value=r?.name||'';if(page===7)f.elements.role.value=r?.role||'供应商';f.onsubmit=e=>{e.preventDefault();let name=f.elements.title.value.trim();if(!name||state[group].some(v=>v!==r&&v.name===name))return alert('请填写唯一名称');let row=r||{id:crypto.randomUUID(),active:true};row.name=name;if(page===7)row.role=f.elements.role.value;if(!r)state[group].push(row);editor.close();commit()};editor.showModal()}
