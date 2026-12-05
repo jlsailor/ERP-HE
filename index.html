@@ -111,7 +111,7 @@ function editDraft(id){
  const select=(name,records)=>'<select required name="'+name+'" '+(linked?'disabled':'')+'>'+options(records)+'</select>';
  const goods=state.goods.filter(g=>g.active||g.id===d.item);
  const parties=state.partners.filter(p=>(p.active&&p.role.includes(role))||p.id===d.who);
- const fields=field('商品',select('item',goods))+field('仓库 / 库位',input('wh',d.wh,'required maxlength="60" list="whs"'))+
+ const fields=field('商品',select('item',goods))+(linked?'':'<button type="button" class="draftCreateItem">＋ 新建商品</button>')+field('仓库 / 库位',input('wh',d.wh,'required maxlength="60" list="whs"'))+
   (d.type===MOVE?field('调入仓库 / 库位',input('who',d.who,'required maxlength="60" list="whs"')):field('往来单位',select('who',parties)))+
   field('数量（件）',input('qty',d.qty,'type="number" min="1" step="1" max="'+max+'" required'))+
   (d.type===MOVE?'':field('单价（元）',input('price',(d.price/100).toFixed(2),'type="number" min=".01" step=".01" max="1000000" required '+(linked?'readonly':''))));
@@ -122,7 +122,8 @@ function editDraft(id){
   if(!Number.isInteger(qty)||qty<1||qty>max)throw Error('数量超出允许范围');
   Object.assign(current,{wh,who,qty,item:linked?d.item:fd.get('item'),price:d.type===MOVE?0:linked?d.price:cents(fd.get('price'))});
  });
- f.elements.item.value=d.item;f.elements.who.value=d.who;
+ f.elements.namedItem('item').value=d.item;f.elements.who.value=d.who;
+ if(!linked)f.querySelector('.draftCreateItem').onclick=()=>createItemFor(f.elements.namedItem('item'));
  f.querySelector('.primary').textContent='保存修改';
 }
 function newDoc(data){state.lastDocumentId=lastDocumentId()+1;state.docs.push({...data,id:state.lastDocumentId,date:stamp(),cost:null,seq:null});page=0;commit()}
@@ -156,15 +157,18 @@ function master(i,group=page===6?'goods':'partners',onSaved){
  f.querySelector('.primary').textContent='保存';
  f.elements.title.focus();
 }
-document.getElementById('createItem').onclick=()=>master(-1,'goods',row=>{
- form.item.innerHTML=options(state.goods.filter(g=>g.active));
- form.item.value=row.id;
-});
+function createItemFor(select){
+ master(-1,'goods',row=>{
+  select.add(new Option(row.name,row.id));
+  select.value=row.id;
+ });
+}
+document.getElementById('createItem').onclick=()=>createItemFor(form.item);
 
 let parentOrder=null;
 function options(records){return records.map(r=>'<option value="'+esc(r.id)+'">'+esc(r.name)+'</option>').join('')}
 function partyField(){let m=form.type.value===MOVE,field=form.elements.who,el=document.createElement(m?'input':'select');el.name='who';el.required=true;if(m){el.setAttribute('list','whs');el.maxLength=60}else{let role=[PO,BUY].includes(form.type.value)?'供应商':'客户';el.innerHTML=options(state.partners.filter(r=>r.active&&r.role.includes(role)))}field.replaceWith(el);whoLabel.firstElementChild.textContent=m?'调入仓库 / 库位':'往来单位';priceLabel.style.display=m?'none':'';form.price.disabled=m}
-function entry(type,parent=null){parentOrder=parent;document.getElementById('createItem').hidden=!!parent||![SO,PO].includes(type);form.reset();form.querySelector(".primary").textContent=[SO,PO].includes(type)?"保存订单":"保存待审核";let types=[SO,PO].includes(type)?[type]:[BUY,SELL,MOVE];form.type.innerHTML=types.map(t=>'<option>'+t+'</option>').join('');form.item.innerHTML=options(state.goods.filter(r=>r.active||parent?.item===r.id));form.item.disabled=!!parent;form.wh.readOnly=!!parent;form.qty.max=parent?shortage(parent):1000000;form.querySelector('h2').textContent=parent?'从 '+orderNo(parent)+' 下推采购订单':types.length===1?'新建'+type:'新建业务单据';partyField();if(parent){form.item.value=parent.item;form.wh.value=parent.wh;form.qty.value=shortage(parent)}modal.showModal()}
+function entry(type,parent=null){parentOrder=parent;document.getElementById('createItem').hidden=!!parent;form.reset();form.querySelector(".primary").textContent=[SO,PO].includes(type)?"保存订单":"保存待审核";let types=[SO,PO].includes(type)?[type]:[BUY,SELL,MOVE];form.type.innerHTML=types.map(t=>'<option>'+t+'</option>').join('');form.item.innerHTML=options(state.goods.filter(r=>r.active||parent?.item===r.id));form.item.disabled=!!parent;form.wh.readOnly=!!parent;form.qty.max=parent?shortage(parent):1000000;form.querySelector('h2').textContent=parent?'从 '+orderNo(parent)+' 下推采购订单':types.length===1?'新建'+type:'新建业务单据';partyField();if(parent){form.item.value=parent.item;form.wh.value=parent.wh;form.qty.value=shortage(parent)}modal.showModal()}
 function purchase(id){entry(PO,state.orders.find(o=>o.id===id))}
 form.type.onchange=partyField;add.onclick=()=>page===9?editAccount(-1):page===3||page===8?financeForm(page===8):page>=6?master(-1):entry(tabs[page]);
 form.onsubmit=e=>{e.preventDefault();let type=form.type.value,d={type,item:form.item.value,wh:form.wh.value.trim(),who:form.elements.who.value.trim(),qty:Number(form.qty.value),price:Math.round(Number(form.price.value)*100)};if(!d.wh||!d.who||!d.item)return alert('请先配置商品、往来单位和库位');if(type===MOVE&&d.wh===d.who)return alert('请选择不同的调入库位');if(parentOrder&&d.qty>shortage(parentOrder))return alert('缺货数量已变化，请重新下推');if([SO,PO].includes(type)){state.orders.push({...d,id:state.orders.length+1,parent:parentOrder?.id,date:stamp()});page=type===SO?4:5;commit()}else newDoc(d);modal.close()};
@@ -189,8 +193,13 @@ function financeTable(){
  return [['日期','账户 / 流水号','对方户名','摘要','收入','支出','对账状态','操作'],state.bank.slice().reverse().map(b=>[esc(b.date),esc(accountName(b.account))+' / '+esc(b.ref),esc(b.counter),esc(b.note),b.dir==='收入'?money(b.amount):'—',b.dir==='支出'?money(b.amount):'—',b.cash?'已对账 · '+refCash(b.cash):'未匹配',b.cash?button('查看收付款单','detail('+b.cash+')'):button('匹配或生成','reconcile('+b.id+')')])];
 }
 function dialogForm(title,html,save){
- editor.innerHTML='<form><h2>'+title+'</h2>'+html+'<p role="alert" class="formError"></p><div class="row"><button type="button" onclick="editor.close()">关闭</button>'+(save?'<button class="primary">确认</button>':'')+'</div></form>';
- const f=editor.firstChild;f.onsubmit=e=>{e.preventDefault();try{save(new FormData(f));editor.close();commit()}catch(err){f.querySelector('.formError').textContent=err.message}};editor.showModal();return f;
+ const target=editor.open?document.createElement('dialog'):editor;
+ if(target!==editor){
+  document.body.append(target);
+  target.addEventListener('close',()=>target.remove(),{once:true});
+ }
+ target.innerHTML='<form><h2>'+title+'</h2>'+html+'<p role="alert" class="formError"></p><div class="row"><button type="button" onclick="this.form.parentElement.close()">关闭</button>'+(save?'<button class="primary">确认</button>':'')+'</div></form>';
+ const f=target.firstChild;f.onsubmit=e=>{e.preventDefault();try{save(new FormData(f));target.close();commit()}catch(err){f.querySelector('.formError').textContent=err.message}};target.showModal();return f;
 }
 function field(labelText,control){return '<label>'+labelText+control+'</label>'}
 function input(name,value='',attrs='required maxlength="100"'){return '<input name="'+name+'" value="'+esc(value)+'" '+attrs+'>'}
