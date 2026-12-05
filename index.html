@@ -22,7 +22,7 @@ if(page===0){heads=['单据编号','类型','商品','仓库 / 库位','数量',
 if(page===1){heads=['商品','仓库 / 库位','结存数量','公司平均单价'];rows=[...stock].map(([k,q])=>{let [item,w]=JSON.parse(k),g=goods.get(item);return [esc(label('goods',item)),esc(w),q,g.qty?(g.cost/100/g.qty).toFixed(4):'—']})}
 if(page===2){heads=['来源单据','往来单位','方向','单据金额','未核销金额','操作'];rows=posted.slice().reverse().map(d=>[no(d),esc(d.type===MOVE?d.who:label('partners',d.who)),d.type===BUY?'应付':'应收',money((d.type===RET?-1:1)*d.qty*d.price),money(due(d)),due(d)?'<button onclick="pay('+d.id+')">'+(d.type===RET?'退款':d.type===BUY?'付款':'收款')+'核销</button>':'已结清'])}
 if(page===3||page===8){[heads,rows]=financeTable()}
-if(page===0){heads.push('来源','操作');state.docs.slice().reverse().forEach((d,i)=>{rows[i].push(d.source?no(state.docs.find(v=>v.id===d.source)):d.order?'订单 '+orderNo(state.orders.find(o=>o.id===d.order)):'—',d.type===SELL&&d.seq&&remainingReturn(d)>0?button('退货入库','returnDoc('+d.id+')'):'—')})}
+if(page===0){heads.push('来源','操作');state.docs.slice().reverse().forEach((d,i)=>{rows[i].push(d.source?no(state.docs.find(v=>v.id===d.source)):d.order?'订单 '+orderNo(state.orders.find(o=>o.id===d.order)):'—',!d.seq?button('修改','editDraft('+d.id+')')+' '+button('删除','deleteDraft('+d.id+')'):d.type===SELL&&d.seq&&remainingReturn(d)>0?button('退货入库','returnDoc('+d.id+')'):'—')})}
 if(page===4||page===5){heads=['订单号','往来单位','商品','库位','数量','单价','已审核履约','来源','操作'];rows=state.orders.filter(o=>o.type===tabs[page]).reverse().map(o=>{let left=remaining(o),short=shortage(o);return [orderNo(o),esc(label('partners',o.who)),esc(label('goods',o.item)),esc(o.wh),o.qty,money(o.price),linked(o).filter(d=>d.seq).reduce((a,d)=>a+d.qty,0),o.parent?orderNo(state.orders.find(v=>v.id===o.parent)):'—',(left>0&&(o.type===PO||available(o)>0)?button(o.type===PO?'下推入库':'下推出库','fulfill('+o.id+')'):'')+(o.type===SO&&short>0?button('缺货转采购 · '+short,'purchase('+o.id+')'):'')||(left?'待到货':'已下推')]})}
 if(page===6||page===7){let group=page===6?'goods':'partners';heads=['名称','类别','状态','操作'];rows=state[group].map((r,i)=>[esc(r.name),r.role||'商品',r.active?'启用':'停用',button('修改','master('+i+')')+button(r.active?'停用':'启用','toggleMaster('+i+')')])}
 add.textContent='＋ '+(page===8?'录入流水':page===3?'登记收付款':page>=6?'新增档案':page===4||page===5?'新建'+tabs[page]:'新建单据');
@@ -47,7 +47,45 @@ function available(o){let wh=JSON.stringify([o.item,o.wh]),stock=inventory().sto
 function shortage(o){let incoming=state.orders.filter(p=>p.parent===o.id).reduce((s,p)=>s+p.qty-linked(p).filter(d=>d.seq).reduce((n,d)=>n+d.qty,0),0);return Math.max(0,remaining(o)-available(o)-incoming)}
 function remainingReturn(d){return d.qty-state.docs.filter(v=>v.source===d.id).reduce((s,v)=>s+v.qty,0)}
 function quantity(max){let value=prompt('本次数量（最多 '+max+' 件）',max);if(value===null)return 0;let n=Number(value);if(!Number.isInteger(n)||n<1||n>max){alert('数量超出可下推范围');return 0}return n}
-function newDoc(data){state.docs.push({...data,id:state.docs.length+1,date:stamp(),cost:null,seq:null});page=0;commit()}
+function lastDocumentId(){return state.docs.reduce((max,d)=>Math.max(max,d.id),state.lastDocumentId||0)}
+function draftById(id){
+ const d=state.docs.find(row=>row.id===id);
+ if(!d||d.seq)throw Error('单据状态已变化，请重新查看业务单据。');
+ return d;
+}
+function deleteDraft(id){
+ const d=draftById(id);
+ const f=dialogForm('删除待审核单据','<p>确认删除 '+no(d)+'？</p><p>'+esc(label('goods',d.item))+' · '+d.qty+' 件 · '+esc(d.wh)+'</p>',()=>{
+  draftById(id);
+  state.lastDocumentId=lastDocumentId();
+  state.docs=state.docs.filter(row=>row.id!==id);
+ });
+ f.querySelector('.primary').textContent='确认删除';
+}
+function editDraft(id){
+ const d=draftById(id),linked=Boolean(d.order||d.source);
+ let max=1000000;
+ if(d.order)max=d.qty+remaining(state.orders.find(o=>o.id===d.order));
+ if(d.source)max=d.qty+remainingReturn(state.docs.find(v=>v.id===d.source));
+ const role=d.type===BUY?'供应商':'客户';
+ const select=(name,records)=>'<select required name="'+name+'" '+(linked?'disabled':'')+'>'+options(records)+'</select>';
+ const goods=state.goods.filter(g=>g.active||g.id===d.item);
+ const parties=state.partners.filter(p=>(p.active&&p.role.includes(role))||p.id===d.who);
+ const fields=field('商品',select('item',goods))+field('仓库 / 库位',input('wh',d.wh,'required maxlength="60" list="whs"'))+
+  (d.type===MOVE?field('调入仓库 / 库位',input('who',d.who,'required maxlength="60" list="whs"')):field('往来单位',select('who',parties)))+
+  field('数量（件）',input('qty',d.qty,'type="number" min="1" step="1" max="'+max+'" required'))+
+  (d.type===MOVE?'':field('单价（元）',input('price',(d.price/100).toFixed(2),'type="number" min=".01" step=".01" max="1000000" required '+(linked?'readonly':''))));
+ const f=dialogForm('修改 '+no(d),fields,fd=>{
+  const current=draftById(id),wh=fd.get('wh').trim(),who=linked?d.who:fd.get('who').trim(),qty=Number(fd.get('qty'));
+  if(!wh||!who)throw Error('请填写完整的库位和往来信息');
+  if(d.type===MOVE&&wh===who)throw Error('调入与调出库位相同');
+  if(!Number.isInteger(qty)||qty<1||qty>max)throw Error('数量超出允许范围');
+  Object.assign(current,{wh,who,qty,item:linked?d.item:fd.get('item'),price:d.type===MOVE?0:linked?d.price:cents(fd.get('price'))});
+ });
+ f.elements.item.value=d.item;f.elements.who.value=d.who;
+ f.querySelector('.primary').textContent='保存修改';
+}
+function newDoc(data){state.lastDocumentId=lastDocumentId()+1;state.docs.push({...data,id:state.lastDocumentId,date:stamp(),cost:null,seq:null});page=0;commit()}
 function fulfill(id){let o=state.orders.find(v=>v.id===id),qty=quantity(Math.min(remaining(o),o.type===SO?available(o):Infinity));if(qty)newDoc({type:o.type===SO?SELL:BUY,order:id,item:o.item,wh:o.wh,who:o.who,price:o.price,qty})}
 function returnDoc(id){let d=state.docs.find(v=>v.id===id),qty=quantity(remainingReturn(d));if(qty)newDoc({type:RET,source:id,item:d.item,wh:d.wh,who:d.who,price:d.price,qty})}
 function toggleMaster(i){let r=state[page===6?'goods':'partners'][i];r.active=!r.active;commit()}
