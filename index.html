@@ -2,7 +2,7 @@
 *{box-sizing:border-box}body{margin:0;background:#f1f7fd;color:#193654;font:16px "Inter","Microsoft YaHei",sans-serif}header{background:#cfe8ff;color:#173e64;padding:19px 5%;display:flex;align-items:center;justify-content:space-between}header b{font-size:23px;letter-spacing:2px}small{font-size:13px;color:#4e6780}header small{color:#395b7c}main{max-width:1340px;margin:auto;padding:36px 5%}h1{font-size:34px;margin:0}h2{font-size:19px;margin:0}section,.card{background:white;border:1px solid #d2e1ef;border-radius:12px;padding:22px;margin-top:18px}.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.card strong{display:block;font-size:clamp(20px,2.5vw,34px);margin-top:15px;font-variant-numeric:tabular-nums}.card:first-child{background:#dcedff}nav,.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}nav{margin:28px 0 0;border-bottom:1px solid #cbdfef}button,select,input{font:inherit;border:1px solid #b9cee1;border-radius:6px;padding:9px 13px;background:white;color:inherit}button{cursor:pointer}button:hover{background:#e3f1ff}nav button{border:0;background:transparent;border-radius:0}.on{border-bottom:3px solid #357cc1;font-weight:bold}.primary{background:#246caf;color:white}.primary:hover{background:#184f86}.heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{text-align:left;padding:14px 8px;border-bottom:1px solid #e1ebf5;font-size:14px}th{background:#f1f7fe;color:#45627c}dialog{border:1px solid #b9cee1;border-radius:14px;width:min(450px,95%)}dialog::backdrop{background:#142d4966}label{display:grid;gap:5px;margin:12px 0}em{font-style:normal;color:#785c13;background:#fff1c4;padding:4px 8px;border-radius:4px}.ok{color:#246b4c}.notice{font-size:14px;color:#455f79}footer{padding:25px 0;color:#45627c;font-size:13px}@media(max-width:720px){.cards{grid-template-columns:1fr 1fr}.card{padding:14px}main{padding:24px 3%}header{padding:15px}.heading{align-items:flex-start;gap:10px}}
 </style><header><b>禾序 ERP</b><small>单公司账套　／　本机试用</small></header><main><h1>经营工作台</h1><div class="cards" id="metrics"></div><nav id="tabs"></nav><section><div class="heading"><h2 id="title"></h2><button class="primary" id="add">＋ 新建单据</button></div><p id="postingNotice" role="alert" hidden style="background:#fff3dc;color:#674313;padding:12px 16px;border-radius:6px"></p><div class="scroll" id="list"></div></section><footer>本浏览器保存 · 示例账套　｜　人民币 CNY　｜　移动加权平均</footer></main><dialog id="modal"><form id="form"><h2>新建业务单据</h2><label>业务类型<select name="type"><option>采购入库</option><option>销售出库</option><option>仓间调拨</option></select></label><label>商品<select name="item" required></select></label><datalist id="items"></datalist><label>仓库 / 库位<input name="wh" list="whs" required maxlength="60"></label><datalist id="whs"></datalist><label id="whoLabel"><span>往来单位</span><select name="who" required></select></label><label>数量（件）<input name="qty" type="number" min="1" max="1000000" step="1" required></label><label id="priceLabel">单价（元）<input name="price" type="number" step=".01" min=".01" max="1000000" required></label><div class="row"><button type="button" onclick="modal.close()">取消</button><button class="primary">保存待审核</button></div></form></dialog><script>
 const RET='销售退货入库', SO='销售订单', PO='采购订单';
-const BUY='采购入库',SELL='销售出库',MOVE='仓间调拨',key='hexu-erp-v1',tabs=['业务单据','库存台账','应收应付','收付款单','销售订单','采购订单','商品档案','往来单位','银行流水'];let page=0;
+const BUY='采购入库',SELL='销售出库',MOVE='仓间调拨',key='hexu-erp-v1',tabs=['业务单据','库存台账','应收应付','收付款单','销售订单','采购订单','商品档案','往来单位','银行流水','银行账户'];let page=0;
 const money=c=>(c/100).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2}),esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),stamp=()=>new Date().toLocaleDateString('sv-SE');
 function seed(){return {docs:[[BUY,'桌面收纳架','主仓 / A01','森禾家居',100,1000,100000],[BUY,'桌面收纳架','分仓 / B01','森禾家居',100,1200,120000],[SELL,'桌面收纳架','分仓 / B01','青木商行',20,1850,22000],[BUY,'便携阅读灯','主仓 / A02','启明照明',50,3200,null]].map(([type,item,wh,who,qty,price,cost],i)=>({id:i+1,date:stamp(),type,item,wh,who,qty,price,cost,seq:cost===null?null:i+1})),payments:[]}}
 let state=JSON.parse(localStorage.getItem(key)||'null')||seed();function inventory(){let stock=new Map(),goods=new Map();for(const d of state.docs.filter(d=>d.seq).sort((a,b)=>a.seq-b.seq)){let g=goods.get(d.item)||{qty:0,cost:0};function move(w,n){let k=JSON.stringify([d.item,w]);stock.set(k,(stock.get(k)||0)+n)}if(d.type===MOVE){move(d.wh,-d.qty);move(d.who,d.qty)}else{let sign=d.type===SELL?-1:1;move(d.wh,sign*d.qty);g.qty+=sign*d.qty;g.cost+=sign*d.cost}goods.set(d.item,g)}return {stock,goods}}
@@ -24,11 +24,12 @@ if(page===2){heads=['来源单据','往来单位','方向','单据金额','未�
 if(page===3||page===8){[heads,rows]=financeTable()}
 if(page===0){heads.push('来源','操作');state.docs.slice().reverse().forEach((d,i)=>{rows[i].push(d.source?no(state.docs.find(v=>v.id===d.source)):d.order?'订单 '+orderNo(state.orders.find(o=>o.id===d.order)):'—',!d.seq?button('修改','editDraft('+d.id+')')+' '+button('删除','deleteDraft('+d.id+')'):d.type===SELL&&d.seq&&remainingReturn(d)>0?button('退货入库','returnDoc('+d.id+')'):'—')})}
 if(page===4||page===5){heads=['订单号','往来单位','商品','库位','数量','单价','已审核履约','来源','操作'];rows=state.orders.filter(o=>o.type===tabs[page]).reverse().map(o=>{let left=remaining(o),short=shortage(o);return [orderNo(o),esc(label('partners',o.who)),esc(label('goods',o.item)),esc(o.wh),o.qty,money(o.price),linked(o).filter(d=>d.seq).reduce((a,d)=>a+d.qty,0),o.parent?orderNo(state.orders.find(v=>v.id===o.parent)):'—',(left>0&&(o.type===PO||available(o)>0)?button(o.type===PO?'下推入库':'下推出库','fulfill('+o.id+')'):'')+(o.type===SO&&short>0?button('缺货转采购 · '+short,'purchase('+o.id+')'):'')||(left?'待到货':'已下推')]})}
+if(page===9){heads=['账户名称','账号','导入别名','状态','操作'];rows=state.accounts.map((a,i)=>[esc(a.name),esc(a.number),esc(a.aliases.join('、')),a.active?'启用':'停用',button('修改','editAccount('+i+')')+' '+button(a.active?'停用':'启用','switchAccount('+i+')')])}
 if(page===6||page===7){let group=page===6?'goods':'partners';heads=['名称','类别','状态','操作'];rows=state[group].map((r,i)=>[esc(r.name),r.role||'商品',r.active?'启用':'停用',button('修改','master('+i+')')+button(r.active?'停用':'启用','toggleMaster('+i+')')])}
-add.textContent='＋ '+(page===8?'录入流水':page===3?'登记收付款':page>=6?'新增档案':page===4||page===5?'新建'+tabs[page]:'新建单据');
+add.textContent='＋ '+(page===9?'新增账户':page===8?'录入流水':page===3?'登记收付款':page>=6?'新增档案':page===4||page===5?'新建'+tabs[page]:'新建单据');
 list.innerHTML=(page===8?button('导入 CSV','importBank()'):'')+'<table><thead><tr>'+heads.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+(!rows.length?'<p class="notice">暂无记录。</p>':'');for(let [el,field] of [[items,'item'],[whs,'wh']])el.innerHTML=[...new Set(state.docs.flatMap(d=>field==='wh'&&d.type===MOVE?[d.wh,d.who]:[d[field]]))].map(v=>'<option value="'+esc(v)+'">').join('')}
 function migrate(){
- migrateFinance();
+ migrateFinance();migrateAccounts();
  if(state.goods)return;
  state.goods=[];state.partners=[];state.orders=[];
  for(const d of state.docs){
@@ -113,7 +114,7 @@ function options(records){return records.map(r=>'<option value="'+esc(r.id)+'">'
 function partyField(){let m=form.type.value===MOVE,field=form.elements.who,el=document.createElement(m?'input':'select');el.name='who';el.required=true;if(m){el.setAttribute('list','whs');el.maxLength=60}else{let role=[PO,BUY].includes(form.type.value)?'供应商':'客户';el.innerHTML=options(state.partners.filter(r=>r.active&&r.role.includes(role)))}field.replaceWith(el);whoLabel.firstElementChild.textContent=m?'调入仓库 / 库位':'往来单位';priceLabel.style.display=m?'none':'';form.price.disabled=m}
 function entry(type,parent=null){parentOrder=parent;form.reset();form.querySelector(".primary").textContent=[SO,PO].includes(type)?"保存订单":"保存待审核";let types=[SO,PO].includes(type)?[type]:[BUY,SELL,MOVE];form.type.innerHTML=types.map(t=>'<option>'+t+'</option>').join('');form.item.innerHTML=options(state.goods.filter(r=>r.active||parent?.item===r.id));form.item.disabled=!!parent;form.wh.readOnly=!!parent;form.qty.max=parent?shortage(parent):1000000;form.querySelector('h2').textContent=parent?'从 '+orderNo(parent)+' 下推采购订单':types.length===1?'新建'+type:'新建业务单据';partyField();if(parent){form.item.value=parent.item;form.wh.value=parent.wh;form.qty.value=shortage(parent)}modal.showModal()}
 function purchase(id){entry(PO,state.orders.find(o=>o.id===id))}
-form.type.onchange=partyField;add.onclick=()=>page===3||page===8?financeForm(page===8):page>=6?master(-1):entry(tabs[page]);
+form.type.onchange=partyField;add.onclick=()=>page===9?editAccount(-1):page===3||page===8?financeForm(page===8):page>=6?master(-1):entry(tabs[page]);
 form.onsubmit=e=>{e.preventDefault();let type=form.type.value,d={type,item:form.item.value,wh:form.wh.value.trim(),who:form.elements.who.value.trim(),qty:Number(form.qty.value),price:Math.round(Number(form.price.value)*100)};if(!d.wh||!d.who||!d.item)return alert('请先配置商品、往来单位和库位');if(type===MOVE&&d.wh===d.who)return alert('请选择不同的调入库位');if(parentOrder&&d.qty>shortage(parentOrder))return alert('缺货数量已变化，请重新下推');if([SO,PO].includes(type)){state.orders.push({...d,id:state.orders.length+1,parent:parentOrder?.id,date:stamp()});page=type===SO?4:5;commit()}else newDoc(d);modal.close()};
 window.addEventListener('storage',e=>{if(e.key===key&&e.newValue){state=JSON.parse(e.newValue);migrate();modal.close();editor.close();render()}});
 function migrateFinance(){
@@ -131,13 +132,13 @@ function refCash(id){return 'ZJ-'+String(id).padStart(5,'0')}
 function financeTable(){
  if(page===3)return [['单号 / 日期','账户','往来单位','方向','金额','到账 / 对账','已核销 / 待核销','操作'],state.cash.slice().reverse().map(c=>{
  const bank=state.bank.find(b=>b.cash===c.id),left=unused(c);
- return [refCash(c.id)+' / '+esc(c.date),esc(c.account)||'待补账户',esc(label('partners',c.who)),c.dir,money(c.amount),bank?'已对账 · '+esc(bank.ref):c.arrived?'已到账 · 待对账':'待到账',money(c.amount-left)+' / '+money(left),(!c.arrived?button('确认到账','arrive('+c.id+')'):'')+(c.arrived&&left?button('核销','allocate('+c.id+')'):'')+button('明细','detail('+c.id+')')];
+ return [refCash(c.id)+' / '+esc(c.date),esc(accountName(c.account))||'待补账户',esc(label('partners',c.who)),c.dir,money(c.amount),bank?'已对账 · '+esc(bank.ref):c.arrived?'已到账 · 待对账':'待到账',money(c.amount-left)+' / '+money(left),(!c.arrived?button('确认到账','arrive('+c.id+')'):'')+(c.arrived&&left?button('核销','allocate('+c.id+')'):'')+button('明细','detail('+c.id+')')];
  })];
- return [['日期','账户 / 流水号','对方户名','摘要','收入','支出','对账状态','操作'],state.bank.slice().reverse().map(b=>[esc(b.date),esc(b.account)+' / '+esc(b.ref),esc(b.counter),esc(b.note),b.dir==='收入'?money(b.amount):'—',b.dir==='支出'?money(b.amount):'—',b.cash?'已对账 · '+refCash(b.cash):'未匹配',b.cash?button('查看收付款单','detail('+b.cash+')'):button('匹配或生成','reconcile('+b.id+')')])];
+ return [['日期','账户 / 流水号','对方户名','摘要','收入','支出','对账状态','操作'],state.bank.slice().reverse().map(b=>[esc(b.date),esc(accountName(b.account))+' / '+esc(b.ref),esc(b.counter),esc(b.note),b.dir==='收入'?money(b.amount):'—',b.dir==='支出'?money(b.amount):'—',b.cash?'已对账 · '+refCash(b.cash):'未匹配',b.cash?button('查看收付款单','detail('+b.cash+')'):button('匹配或生成','reconcile('+b.id+')')])];
 }
 function dialogForm(title,html,save){
- editor.innerHTML='<form><h2>'+title+'</h2>'+html+'<div class="row"><button type="button" onclick="editor.close()">关闭</button>'+(save?'<button class="primary">确认</button>':'')+'</div></form>';
- const f=editor.firstChild;f.onsubmit=e=>{e.preventDefault();try{save(new FormData(f));editor.close();commit()}catch(err){alert(err.message)}};editor.showModal();return f;
+ editor.innerHTML='<form><h2>'+title+'</h2>'+html+'<p role="alert" class="formError"></p><div class="row"><button type="button" onclick="editor.close()">关闭</button>'+(save?'<button class="primary">确认</button>':'')+'</div></form>';
+ const f=editor.firstChild;f.onsubmit=e=>{e.preventDefault();try{save(new FormData(f));editor.close();commit()}catch(err){f.querySelector('.formError').textContent=err.message}};editor.showModal();return f;
 }
 function field(labelText,control){return '<label>'+labelText+control+'</label>'}
 function input(name,value='',attrs='required maxlength="100"'){return '<input name="'+name+'" value="'+esc(value)+'" '+attrs+'>'}
@@ -150,9 +151,9 @@ function addBank(data,records){
 }
 function financeForm(bank,d){
  const fixed=d?direction(d):'收入';
- const fields=field('银行账户',input('account'))+field('交易日期',input('date',stamp(),'required type="date"'))+field('收支方向','<select name="dir">'+(d?[fixed]:['收入','支出']).map(v=>'<option>'+v+'</option>').join('')+'</select>')+field('金额（元）',input('amount',d?(Math.abs(due(d))/100).toFixed(2):'','type="number" min=".01" step=".01" required'))+(bank?field('银行流水号',input('ref'))+field('对方户名',input('counter'))+field('摘要',input('note','','maxlength="160"')):field('往来单位','<select name="who" required>'+options(state.partners.filter(r=>d?r.id===d.who:r.active))+'</select>')+field('到账情况','<select name="status"><option>待到账</option><option>已到账</option></select>'));
+ const fields=accountPicker()+field('交易日期',input('date',stamp(),'required type="date"'))+field('收支方向','<select name="dir">'+(d?[fixed]:['收入','支出']).map(v=>'<option>'+v+'</option>').join('')+'</select>')+field('金额（元）',input('amount',d?(Math.abs(due(d))/100).toFixed(2):'','type="number" min=".01" step=".01" required'))+(bank?field('银行流水号',input('ref'))+field('对方户名',input('counter'))+field('摘要',input('note','','maxlength="160"')):field('往来单位','<select name="who" required>'+options(state.partners.filter(r=>d?r.id===d.who:r.active))+'</select>')+field('到账情况','<select name="status"><option>待到账</option><option>已到账</option></select>'));
  dialogForm(bank?'录入银行流水':'登记收付款单',fields,fd=>{
- let v=Object.fromEntries([...fd].map(([k,x])=>[k,x.trim()]));v.amount=cents(v.amount);if(!v.account)throw Error('请填写银行账户');
+ let v=Object.fromEntries([...fd].map(([k,x])=>[k,x.trim()]));v.amount=cents(v.amount);checkAccount(v.account);
  if(bank)addBank(v,state.bank);else{const arrived=v.status==='已到账',id=state.cash.length+1;if(d&&v.amount>Math.abs(due(d)))throw Error('超过待核销金额');state.cash.push({...v,id,arrived});if(d&&arrived)state.payments.push({date:stamp(),cash:id,doc:d.id,sum:d.type===RET?-v.amount:v.amount});page=3}
  });
 }
@@ -161,9 +162,9 @@ function arrive(id){state.cash.find(c=>c.id===id).arrived=true;commit()}
 function allocate(id){
  const c=state.cash.find(c=>c.id===id),left=unused(c),docs=state.docs.filter(d=>d.seq&&d.type!==MOVE&&d.who===c.who&&direction(d)===c.dir&&due(d));
  if(!docs.length)return alert('该单位暂无同方向的待核销单据');
- dialogForm('分配核销金额','<p>待分配 ¥ '+money(left)+'</p>'+docs.map(d=>field(no(d)+' · 余额 '+money(Math.abs(due(d))),input(String(d.id),'','type="number" step=".01" min="0" max="'+Math.abs(due(d))/100+'"'))).join(''),fd=>{
+ dialogForm('分配核销金额',(c.account?'<p>银行账户 · '+esc(accountName(c.account))+'</p>':accountPicker())+'<p>待分配 ¥ '+money(left)+'</p>'+docs.map(d=>field(no(d)+' · 余额 '+money(Math.abs(due(d))),input(String(d.id),'','type="number" step=".01" min="0" max="'+Math.abs(due(d))/100+'"'))).join(''),fd=>{
  let rows=docs.filter(d=>Number(fd.get(String(d.id)))>0).map(d=>{let n=cents(fd.get(String(d.id)));if(n>Math.abs(due(d)))throw Error('超过单据余额');return {cash:id,date:stamp(),doc:d.id,sum:d.type===RET?-n:n}});
- if(!rows.length||rows.reduce((s,p)=>s+Math.abs(p.sum),0)>unused(c))throw Error('请检查核销金额合计');state.payments.push(...rows);
+ if(!rows.length||rows.reduce((s,p)=>s+Math.abs(p.sum),0)>unused(c))throw Error('请检查核销金额合计');if(!c.account){checkAccount(fd.get('account'));c.account=fd.get('account')}state.payments.push(...rows);
  });
 }
 function detail(id){let c=state.cash.find(c=>c.id===id),b=state.bank.find(b=>b.cash===id);dialogForm(refCash(id),'<p>'+esc(label('partners',c.who))+' · '+c.dir+' ¥ '+money(c.amount)+'</p><p>银行流水 '+(b?esc(b.ref):'待匹配')+'</p>'+state.payments.filter(p=>p.cash===id).map(p=>'<p>'+no(state.docs.find(d=>d.id===p.doc))+'　已核销 ¥ '+money(Math.abs(p.sum))+'</p>').join('')+'<p>待分配 ¥ '+money(unused(c))+'</p>')}
@@ -182,8 +183,48 @@ function csvRows(raw){
 }
 function importBank(){
  const head='日期,账户,流水号,方向,金额,对方户名,摘要';
- dialogForm('导入银行流水','<p>使用 UTF-8 CSV，首行字段顺序如下。方向填写收入或支出。</p><p>'+head+'</p>'+field('选择文件','<input type="file" accept=".csv,text/csv" required>'),null);
- const f=editor.firstChild;f.insertAdjacentHTML('beforeend','<button class="primary">导入</button>');f.onsubmit=async e=>{e.preventDefault();try{let [h,...rows]=csvRows(await f.querySelector('input').files[0].text());if(h?.join(',')!==head||!rows.length)throw Error('请检查表头与数据行');let records=state.bank.slice();for(const [i,r] of rows.entries()){try{if(r.length!==7)throw Error('字段数不正确');let [date,account,ref,dir,value,counter,note]=r;addBank({date,account,ref,dir,amount:cents(value),counter,note},records)}catch(err){throw Error('第 '+(i+2)+' 行：'+err.message)}}state.bank=records;editor.close();commit()}catch(err){alert(err.message)}};
+ dialogForm('导入银行流水','<p>使用 UTF-8 CSV，首行字段顺序如下。方向填写收入或支出。账户填写已启用账户的名称、完整账号或导入别名。</p><p>'+head+'</p>'+field('选择文件','<input type="file" accept=".csv,text/csv" required>'),null);
+ const f=editor.firstChild;f.insertAdjacentHTML('beforeend','<button class="primary">导入</button>');f.onsubmit=async e=>{e.preventDefault();try{let [h,...rows]=csvRows(await f.querySelector('input').files[0].text());if(h?.join(',')!==head||!rows.length)throw Error('请检查表头与数据行');let records=state.bank.slice();for(const [i,r] of rows.entries()){try{if(r.length!==7)throw Error('字段数不正确');let [date,account,ref,dir,value,counter,note]=r;addBank({date,account:importAccount(account),ref,dir,amount:cents(value),counter,note},records)}catch(err){throw Error('第 '+(i+2)+' 行：'+err.message)}}state.bank=records;editor.close();commit()}catch(err){f.querySelector('.formError').textContent=err.message}};
+}
+function normalizeAccount(text){return String(text).normalize('NFKC').replace(/\s+/g,'').toLowerCase()}
+function identifiers(a){return [a.name,a.number,...a.aliases].filter(Boolean).map(normalizeAccount)}
+function migrateAccounts(){
+ if(state.accounts)return;
+ state.accounts=[];
+ for(const row of [...state.bank,...state.cash]){
+  const name=(row.account||'').trim();
+  if(!name)continue;
+  let a=state.accounts.find(v=>normalizeAccount(v.name)===normalizeAccount(name));
+  if(!a){a={id:'legacy-'+state.accounts.length,name,number:'',aliases:[],active:true};state.accounts.push(a)}
+  row.account=a.id;
+ }
+}
+function accountName(id){return state.accounts.find(a=>a.id===id)?.name||''}
+function checkAccount(id){if(!state.accounts.some(a=>a.id===id&&a.active))throw Error('请选择已启用的银行账户')}
+function importAccount(text){
+ const a=state.accounts.find(v=>identifiers(v).includes(normalizeAccount(text)));
+ if(!a||!a.active)throw Error('账户「'+text+'」未配置或已停用，请检查银行账户名称、账号或导入别名');
+ return a.id;
+}
+function switchAccount(i){state.accounts[i].active=!state.accounts[i].active;commit()}
+function editAccount(i){
+ const a=state.accounts[i];
+ dialogForm(a?'修改银行账户':'新增银行账户',field('账户名称',input('name',a?.name))+field('账号',input('number',a?.number,'maxlength="80"'))+field('导入别名（多个用逗号分开）',input('aliases',a?.aliases.join('，'),'maxlength="500"')),fd=>{
+  const changes={name:fd.get('name').trim(),number:fd.get('number').trim(),aliases:fd.get('aliases').split(/[,，、]/).map(s=>s.trim()).filter(Boolean)};
+  if(!changes.name)throw Error('请填写账户名称');
+  if(a&&normalizeAccount(a.name)!==normalizeAccount(changes.name))changes.aliases.push(a.name);
+  changes.aliases=[...new Set(changes.aliases)];
+  const keys=identifiers(changes);
+  if(state.accounts.some(other=>other!==a&&identifiers(other).some(k=>keys.includes(k))))throw Error('账户名称、账号或别名已被其他账户使用');
+  if(a)Object.assign(a,changes);else state.accounts.push({...changes,id:crypto.randomUUID(),active:true});
+ });
+}
+function accountOptions(term){
+ const query=normalizeAccount(term);
+ return '<option value="">请选择账户</option>'+state.accounts.filter(a=>a.active&&identifiers(a).some(k=>k.includes(query))).map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name)+(a.number?' · 尾号 '+esc(a.number.slice(-4)):'')+'</option>').join('');
+}
+function accountPicker(){
+ return field('搜索银行账户','<input type="search" placeholder="输入名称、账号或别名" oninput="this.form.elements.account.innerHTML=accountOptions(this.value)">')+field('银行账户','<select name="account" required>'+accountOptions('')+'</select>')+(state.accounts.some(a=>a.active)?'':'<p>请先到「银行账户」新增或启用账户。</p>');
 }
 migrate();render()
 </script></html>
